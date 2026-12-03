@@ -145,7 +145,8 @@ html{scroll-padding-top:16px}
 @media(hover:none){.btn:hover,.gm-card:hover{transform:none;box-shadow:none}.mv:hover{background:none}.mv.on:hover{background:var(--ink)}}
 @media(max-width:900px){
   .an{display:flex;flex-direction:column;align-items:stretch;gap:14px}
-  .an>*,.an #players,.an #info,.an #moves,.an #gfig,.an .prog,.an .navb,.an .opts{width:auto;align-self:stretch}
+  #players,#info,#moves,#gfig,.prog,#progTxt,.opts{width:100%;align-self:stretch}
+  .navb{align-self:stretch;width:calc(100% + 2*max(5vw,16px))}
   .an>div,.ctrl{display:contents}
   .bwrap{order:1;width:100%;max-width:620px;margin:0 auto}.prog{order:2;margin:0}#progTxt{order:3;margin-top:-8px}#info{order:4}#gfig{order:5;margin:0}#moves{order:6;margin:0}#players{order:7}.opts{order:8}
   .navb{order:9;position:sticky;bottom:0;z-index:5;margin:0 calc(-1*max(5vw,16px));padding:10px max(5vw,16px) calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);flex-wrap:nowrap}
