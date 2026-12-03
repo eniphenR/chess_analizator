@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Разбор партий</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Manrope:wght@400;600;800&family=Noto+Sans+Symbols+2&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+
+<header class="hero band">
+  <nav>
+    <a class="logo" href="#top"><i>&#9822;&#xFE0E;</i>Разбор</a>
+    <a href="#games">Партии</a><a href="#analysis">Анализ</a><a href="#how">Как это работает</a>
+  </nav>
+  <div class="hgrid" id="top">
+    <div>
+      <h1><span>Каждая</span> <span style="animation-delay:.08s">твоя</span> <span style="animation-delay:.16s">партия</span> <span style="animation-delay:.24s">— с</span> <span style="animation-delay:.32s">разбором</span> <span style="animation-delay:.4s">движка</span></h1>
+      <p class="lead">Введи ник на chess.com: подтянем последние партии, Stockfish оценит каждый ход и покажет точность, ошибки, зевки и лучшие продолжения. Бесплатно, прямо в браузере.</p>
+      <form class="nick" id="nickForm">
+        <input id="nick" name="nick" autocomplete="off" placeholder="Ник на chess.com" aria-label="Ник на chess.com">
+        <button class="btn" type="submit">Загрузить партии</button>
+      </form>
+      <div id="status" role="status"></div>
+    </div>
+    <div class="stage"><div class="board" id="heroBoard"></div>
+      <div class="ticker" id="ticker" aria-hidden="true"></div>
+      <div class="cap">Оперная партия: Морфи — герцог Брауншвейгский и граф Изуар, Париж, 1858</div>
+    </div>
+  </div>
+</header>
+
+<section class="band" id="games">
+  <div class="wrap rv">
+    <div class="ghead"><div><h2 id="gTitle">Выбери партию</h2><p class="small" id="gNote" style="margin:8px 0 0">Пока здесь примеры: две классические партии. Введи свой ник сверху, чтобы увидеть свои.</p></div></div>
+    <div class="glist" id="glist"></div>
+    <details class="pgn"><summary>Или вставь PGN любой партии</summary>
+      <textarea id="pgnIn" placeholder="На chess.com: открой партию → «Поделиться» → «PGN» → скопируй сюда"></textarea>
+      <div class="row"><button class="btn" id="pgnGo" type="button">Разобрать</button><span class="small" id="pgnErr"></span></div>
+    </details>
+  </div>
+</section>
+
+<section class="band" id="analysis" style="background:color-mix(in srgb,var(--line) 35%,var(--bg))">
+  <div class="wrap rv">
+    <h2 id="aTitle">Разбор партии</h2>
+    <p class="small" id="aMeta" style="margin:8px 0 0"></p>
+    <div class="an">
+      <div>
+        <div class="bwrap"><div class="ebar" id="ebar"><i></i></div><div class="board" id="board"></div></div>
+        <div class="ctrl">
+          <div class="navb">
+            <button class="ghost" id="bStart" aria-label="В начало">&laquo;</button>
+            <button class="ghost" id="bPrev" aria-label="Назад">&lsaquo;</button>
+            <button class="ghost" id="bNext" aria-label="Вперёд">&rsaquo;</button>
+            <button class="ghost" id="bEnd" aria-label="В конец">&raquo;</button>
+          </div>
+          <div class="opts">
+            <button class="ghost" id="bFlip">Перевернуть</button>
+            <label><input type="checkbox" id="showBest" checked style="width:20px;height:20px"> Стрелка движка</label>
+            <label>Глубина <select id="depth"><option value="10">10, быстро</option><option value="12" selected>12</option><option value="15">15, точнее</option></select></label>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div id="players"></div>
+        <div class="prog" id="prog"><i></i></div>
+        <div class="small" id="progTxt">Движок загрузится, когда раздел появится на экране</div>
+        <div class="fig" id="gfig" title="Нажми, чтобы перейти к ходу"><svg id="graph" aria-label="График оценки позиции по ходам"></svg></div>
+        <div class="info" id="info"></div>
+        <div id="moves"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap rv">
+    <h2>Три шага от ника до выводов</h2>
+    <div class="how">
+      <div><span class="ic">&#9823;&#xFE0E;</span><h3>Партии приходят с chess.com</h3><p>Публичный API отдаёт архив по месяцам. Берём последние 30 партий обычных шахмат.</p></div>
+      <div><span class="ic" style="color:var(--best)">&#9822;&#xFE0E;</span><h3>Stockfish оценивает каждую позицию</h3><p>Движок работает у тебя в браузере, никаких серверов и подписок. Оценку переводим в шансы на победу.</p></div>
+      <div><span class="ic" style="color:var(--blun)">&#9818;&#xFE0E;</span><h3>Видно, где ушла партия</h3><p>Падение шансов после хода даёт пометку: ?! неточность, ? ошибка, ?? зевок. Из потерь считается точность.</p></div>
+    </div>
+  </div>
+</section>
+<footer class="band small"><div class="wrap">Разбор — пет-проект. Партии загружаются из публичного API chess.com, анализ — Stockfish (GPL-3.0). Сайт не связан с Chess.com.</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
