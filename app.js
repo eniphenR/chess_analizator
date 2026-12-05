@@ -249,7 +249,8 @@ function go(p,anim=true){
 }
 function info(){
   const el=$('#info');let h;
-  if(MODE&&MODE.type==='var'){
+  if(MODE&&MODE.type==='play'){h=playInfo()}
+  else if(MODE&&MODE.type==='var'){
     const V=MODE;
     const chips=V.mv.map((m,j)=>{const num=V.fens[j].split(' ')[5];return '<button class="chip'+(V.k===j+1?' on':'')+'" data-vk="'+(j+1)+'">'+(m.color==='w'?num+'. ':(j===0?num+'… ':''))+esc(m.san)+'</button>'}).join('');
     h='<div class="ih">'+ico('best')+'<b>Вариант движка</b><span class="ev">'+esc(A.ev[V.i].txt)+'</span></div><div class="ib">Так сыграл бы Stockfish вместо <b>'+esc(A.moves[V.i].san)+'</b>.</div><div class="chips">'+chips+'</div>'
@@ -262,7 +263,7 @@ function info(){
     else if(T.ok)st='<b class="c-excellent">Почти!</b> Ход хороший, но движок предпочитает другой.';
     else st='<b class="c-'+T.k+'">'+K[T.k].n+'.</b> Шансы на победу падают на '+T.loss.toFixed(1)+' п.п. Попробуй ещё.';
     h='<div class="ih"><b>Найди лучший ход</b>'+(T.played?'<span class="lbl">'+esc(T.played.san)+'</span>':'')+'</div><div class="ib">'+st+'</div><div class="acts">'+(T.state==='done'?'<button class="ghost" data-act="retry">Ещё раз</button>':'')+'<button class="ghost" data-act="showbest">Показать лучший ход</button><button class="btn" data-act="exit">Вернуться к партии</button></div>';
-  }else if(ply===0)h='<div class="ih"><b>Начальная позиция</b></div><div class="small">'+(A.book.name?'Дебют: '+esc(A.book.name)+'. ':'')+'Листай ходы стрелками ← → или кликай по ходу и по графику.</div>';
+  }else if(ply===0)h='<div class="ih"><b>Начальная позиция</b></div><div class="small">'+(A.book.name?'Дебют: '+esc(A.book.name)+'. ':'')+'Листай ходы стрелками ← → или кликай по ходу и по графику. Нажми на фигуру на доске, чтобы сходить самому.</div>';
   else{
     const i=ply-1,m=A.moves[i],n=Math.floor(i/2)+1,c=A.cls[i],e=A.ev[ply];
     const head='<div class="ih">'+(c?ico(c):'')+'<b>'+n+(m.color==='w'?'. ':'… ')+esc(m.san)+'</b>'+(c?'<span class="lbl c-'+c+'">'+K[c].n+'</span>':'')+(e?'<span class="ev">'+esc(e.txt)+'</span>':'')+'</div>';
@@ -303,14 +304,114 @@ function vgo(k,anim=true){
 function startTry(i){clearTimeout(vTimer);MODE={type:'try',i,sel:null,state:'wait',fen:null,played:null};board.el.classList.add('try');tryRender();info()}
 function tryRender(){const T=MODE,fen=T.fen||A.fens[T.i],o={};if(T.sel){o.sel=T.sel;o.dots=new Chess(fen).moves({square:T.sel,verbose:true}).map(m=>m.to)}if(T.played)o.hl=[T.played.from,T.played.to];board.set(fen,o)}
 board.onSquare=sq=>{
-  if(!MODE||MODE.type!=='try'||MODE.state!=='wait')return;
-  const T=MODE,fen=A.fens[T.i],c=new Chess(fen),turn=fen.split(' ')[1];
-  if(T.sel&&c.moves({square:T.sel,verbose:true}).some(m=>m.to===sq)){
-    const m=c.move({from:T.sel,to:sq,promotion:'q'});T.sel=null;T.state='check';T.fen=c.fen();T.played=m;
-    board.set(T.fen,{hl:[m.from,m.to],anim:animFor(m)});info();judgeTry(T);return;
+  if(!A)return;
+  if(MODE&&MODE.type==='try'){
+    if(MODE.state!=='wait')return;
+    const T=MODE,fen=A.fens[T.i],c=new Chess(fen),turn=fen.split(' ')[1];
+    if(T.sel&&c.moves({square:T.sel,verbose:true}).some(m=>m.to===sq)){
+      const m=c.move({from:T.sel,to:sq,promotion:'q'});T.sel=null;T.state='check';T.fen=c.fen();T.played=m;
+      board.set(T.fen,{hl:[m.from,m.to],anim:animFor(m)});info();judgeTry(T);return;
+    }
+    const p=c.get(sq);T.sel=p&&p.color===turn&&T.sel!==sq?sq:null;tryRender();return;
   }
-  const p=c.get(sq);T.sel=p&&p.color===turn&&T.sel!==sq?sq:null;tryRender();
+  if(!MODE||MODE.type==='var'){
+    const fen=MODE?MODE.fens[MODE.k]:A.fens[ply],c=new Chess(fen),p=c.get(sq);
+    if(!p||p.color!==fen.split(' ')[1]||c.game_over())return;
+    const bookOk=!MODE&&(ply===0||A.cls[ply-1]==='book');
+    startPlay(fen,bookOk,MODE?null:A.ev[ply]);MODE.sel=sq;prender();return;
+  }
+  if(MODE.type==='play'){
+    const P=MODE;if(P.thinking)return;
+    const fen=P.fens[P.k],c=new Chess(fen);
+    if(P.sel&&c.moves({square:P.sel,verbose:true}).some(m=>m.to===sq)){const m=c.move({from:P.sel,to:sq,promotion:'q'});doMove(P,m,c.fen(),false);return}
+    const p=c.get(sq);P.sel=p&&p.color===fen.split(' ')[1]&&P.sel!==sq?sq:null;prender();
+  }
 };
+/* ---------- своя игра: ходишь сам, движок сразу оценивает ---------- */
+const EVN=new Map(),EVP=new Map();
+function ensureEv(fen){
+  if(!EVP.has(fen))EVP.set(fen,(async()=>{
+    await Eng.init();
+    const r=term(fen)||await Eng.eval(fen,Math.min(12,+$('#depth').value));
+    const e={win:winW(fen,r),txt:evTxt(fen,r),best:r.best,pv:r.pv||[],win2:r.second?winW(fen,r.second):null};
+    EVN.set(fen,e);return e;
+  })().catch(err=>{EVP.delete(fen);throw err}));
+  return EVP.get(fen);
+}
+let autoReply=store.get('autoReply')==='1';
+function startPlay(fen,bookOk,seed){
+  clearTimeout(vTimer);
+  if(seed&&!EVN.has(fen)){EVN.set(fen,seed);EVP.set(fen,Promise.resolve(seed))}
+  const P={type:'play',fens:[fen],moves:[],k:0,sel:null,baseBook:bookOk,thinking:false};
+  MODE=P;board.el.classList.add('try');prender();
+  ensureEv(fen).then(()=>{if(MODE===P&&P.k===0)prender()}).catch(()=>{P.err=true;if(MODE===P)info()});
+}
+function prender(anim){
+  const P=MODE,k=P.k,fen=P.fens[k],o={},e=EVN.get(fen);
+  if(k>0){const m=P.moves[k-1];o.hl=[m.from,m.to];if(/[+#]$/.test(m.san))o.check=kingSq(fen);if(m._k)o.badge=[m.to,m._k]}
+  if(anim)o.anim=anim;
+  if(P.sel){o.sel=P.sel;o.dots=new Chess(fen).moves({square:P.sel,verbose:true}).map(x=>x.to)}
+  else if($('#showBest').checked&&e&&e.best&&e.best!=='(none)'&&!P.thinking)o.arrow=[e.best.slice(0,2),e.best.slice(2,4)];
+  board.set(fen,o);
+  const bar=$('#ebar');bar.classList.toggle('fl',board.flip);if(e)bar.firstElementChild.style.height=e.win+'%';
+  info();
+}
+function pgo(k){
+  const P=MODE;k=Math.max(0,Math.min(P.moves.length,k));const prev=P.k;if(k===prev)return;P.k=k;P.sel=null;
+  prender(k===prev+1?animFor(P.moves[k-1]):k===prev-1?animFor(P.moves[prev-1],true):null);
+}
+async function doMove(P,m,fa,byEngine){
+  const j=P.k;P.fens.length=j+1;P.moves.length=j;P.moves.push(m);P.fens.push(fa);P.k=j+1;P.sel=null;m._eng=byEngine;
+  prender(animFor(m));
+  const fb=P.fens[j];
+  try{await ensureEv(fb);await ensureEv(fa)}catch(e){P.err=true;if(MODE===P)info();return}
+  if(MODE!==P||P.moves[j]!==m)return;
+  const prevK=j?P.moves[j-1]._k:null,bookOk=(j===0?P.baseBook:prevK==='book')&&BOOK&&BOOK.has(posKey(fa));
+  const r=rate(m,fb,EVN.get(fb),fa,EVN.get(fa),prevK,bookOk);m._k=r.k;m._loss=r.loss;
+  if(P.k===j+1)prender();else info();
+  if(!byEngine&&autoReply&&P.k===j+1&&!new Chess(fa).game_over())engineMove(P);
+}
+async function engineMove(P){
+  const fen=P.fens[P.k];if(new Chess(fen).game_over())return;
+  P.thinking=true;P.sel=null;info();
+  let e;try{e=await ensureEv(fen)}catch(err){P.thinking=false;P.err=true;if(MODE===P)info();return}
+  P.thinking=false;
+  if(MODE!==P||P.fens[P.k]!==fen||!e.best||e.best==='(none)'){if(MODE===P)info();return}
+  const c=new Chess(fen),m=c.move({from:e.best.slice(0,2),to:e.best.slice(2,4),promotion:e.best[4]});
+  if(m)doMove(P,m,c.fen(),true);
+}
+function undoMove(P){
+  if(!P.k)return;
+  let back=1;if(autoReply&&P.moves[P.k-1]._eng&&P.k>1)back=2;
+  const last=P.moves[P.k-1];P.k-=back;P.fens.length=P.k+1;P.moves.length=P.k;P.sel=null;
+  prender(back===1?animFor(last,true):null);
+}
+function playInfo(){
+  const P=MODE,k=P.k,fen=P.fens[k],e=EVN.get(fen),g=new Chess(fen),side=fen.split(' ')[1]==='w'?'белых':'чёрных';
+  const evs=e?'<span class="ev">'+esc(e.txt)+'</span>':'';
+  let head,body;
+  if(k===0){head='<b>Своя игра</b>'+evs;body='Нажми на фигуру и сходи — движок сразу оценит ход. Ходить можно за обе стороны. Сейчас ход '+side+'.'}
+  else{
+    const m=P.moves[k-1],c=m._k,n=P.fens[k-1].split(' ')[5];
+    head=(c?ico(c):'')+'<b>'+n+(m.color==='w'?'. ':'… ')+esc(m.san)+'</b>'+(c?'<span class="lbl c-'+c+'">'+K[c].n+'</span>':'')+evs;
+    if(!c)body='<span class="small">Движок оценивает ход…</span>';
+    else if(c==='book')body='Теоретический ход.';
+    else{
+      body=(m._eng?'Ход движка. ':'')+K[c].t;
+      if(['inacc','mist','miss','blun'].includes(c)){const pe=EVN.get(P.fens[k-1]),bs=pe&&sanOf(P.fens[k-1],pe.best);body+=' Шансы на победу упали на '+m._loss.toFixed(1)+' п.п.'+(bs?' Лучше было <b>'+esc(bs)+'</b>.':'')}
+    }
+  }
+  if(g.in_checkmate())body+=' <b>Мат.</b>';else if(g.in_stalemate())body+=' <b>Пат.</b>';else if(g.in_draw())body+=' <b>Ничья.</b>';
+  else if(k>0&&!P.thinking)body+=' <span class="small">Ход '+side+'.</span>';
+  if(P.thinking)body+=' <span class="small">Движок думает над ответом…</span>';
+  if(P.err)body+=' <span class="small">Движок не запустился — проверь интернет.</span>';
+  const chips=P.moves.map((m,j)=>{const n=P.fens[j].split(' ')[5];return '<button class="chip'+(P.k===j+1?' on':'')+'" data-pk="'+(j+1)+'">'+(m._k&&SHOW.has(m._k)?ico(m._k):'')+(m.color==='w'?n+'. ':(j===0?n+'… ':''))+esc(m.san)+'</button>'}).join('');
+  return '<div class="ih">'+head+'</div><div class="ib">'+body+'</div>'+(chips?'<div class="chips">'+chips+'</div>':'')
+   +'<div class="acts"><button class="ghost" data-act="pprev" aria-label="Ход назад">&lsaquo;</button><button class="ghost" data-act="pnext" aria-label="Ход вперёд">&rsaquo;</button>'
+   +'<button class="ghost" data-act="pundo"'+(k?'':' disabled')+'>Отменить ход</button><button class="ghost" data-act="peng"'+(g.game_over()||P.thinking?' disabled':'')+'>Ход движка</button>'
+   +'<label class="tgl"><input type="checkbox" data-act="pauto"'+(autoReply?' checked':'')+'> Движок отвечает</label>'
+   +'<button class="btn" data-act="exit">Вернуться к партии</button></div>';
+}
 async function judgeTry(T){
   const i=T.i,e0=A.ev[i],m=T.played,uci=m.from+m.to+(m.promotion||'');
   let k,loss=0;
@@ -324,10 +425,14 @@ async function judgeTry(T){
   T.state='done';T.k=k;T.loss=loss;T.ok=loss<2;
   board.set(T.fen,{hl:[m.from,m.to],badge:[m.to,k]});info();
 }
+$('#info').addEventListener('change',e=>{if(e.target.dataset.act!=='pauto')return;autoReply=e.target.checked;store.set('autoReply',autoReply?'1':'0');const P=MODE;if(autoReply&&P&&P.type==='play'&&P.k>0&&!P.thinking&&!P.moves[P.k-1]._eng&&P.k===P.moves.length)engineMove(P)});
 $('#info').addEventListener('click',e=>{
-  const b=e.target.closest('[data-act],[data-vk]');if(!b||!A)return;
+  const b=e.target.closest('[data-act],[data-vk],[data-pk]');if(!b||!A)return;
   if(b.dataset.vk){clearTimeout(vTimer);vgo(+b.dataset.vk,false);return}
+  if(b.dataset.pk){pgo(+b.dataset.pk);return}
   const a=b.dataset.act;
+  if(a==='pauto')return;
+  if(MODE&&MODE.type==='play'){const P=MODE;if(a==='pprev'){pgo(P.k-1);return}if(a==='pnext'){pgo(P.k+1);return}if(a==='pundo'){undoMove(P);return}if(a==='peng'){engineMove(P);return}}
   if(a==='var')startVar(ply-1);
   else if(a==='try')startTry(ply-1);
   else if(a==='exit')go(ply,false);
@@ -340,29 +445,31 @@ $('#info').addEventListener('click',e=>{
 /* примерный рейтинг по точности (своя шкала, не формула chess.com) */
 const RP=[[0,100],[40,300],[50,500],[60,800],[70,1200],[80,1700],[85,2000],[90,2350],[95,2750],[100,3100]];
 function estRating(a){for(let j=1;j<RP.length;j++)if(a<=RP[j][0]){const [x0,y0]=RP[j-1],[x1,y1]=RP[j];return Math.round((y0+(y1-y0)*(a-x0)/(x1-x0))/50)*50}return 3100}
+/* категория одного хода: m — ход, fb/fa — позиции до и после, e0/e1 — их оценки */
+function rate(m,fb,e0,fa,e1,prevK,isBook){
+  const c=m.color,pov=w=>c==='w'?w:100-w;
+  const before=pov(e0.win),after=pov(e1.win),loss=Math.max(0,before-after);
+  const isBest=m.from+m.to+(m.promotion||'')===e0.best;
+  let k;
+  if(isBook)k='book';
+  else if(new Chess(fb).moves().length===1)k='forced';
+  else{
+    const sac=(isBest||loss<2)&&before<97&&after>=45&&mat(playPv(fa,e1.pv||[],6),c)-mat(fb,c)<=-2;
+    const second=e0.win2==null?null:pov(e0.win2);
+    if(sac)k='brilliant';
+    else if(isBest&&second!=null&&before-second>=15&&before>=30)k='great';
+    else if(isBest)k='best';
+    else if(loss<2)k='excellent';
+    else if(loss<5)k='good';
+    else if((prevK==='mist'||prevK==='blun'||prevK==='miss')&&loss>=10&&after>=30)k='miss';
+    else k=loss<10?'inacc':loss<20?'mist':'blun';
+  }
+  return {k,loss};
+}
 function classify(){
   const cnt={w:{},b:{}},sum={w:[],b:[]},own={w:[],b:[]};
   A.moves.forEach((m,i)=>{
-    const c=m.color,e0=A.ev[i],e1=A.ev[i+1],pov=w=>c==='w'?w:100-w;
-    const before=pov(e0.win),after=pov(e1.win),loss=Math.max(0,before-after);
-    const isBest=m.from+m.to+(m.promotion||'')===e0.best;
-    let k;
-    if(i<A.book.ply)k='book';
-    else if(new Chess(A.fens[i]).moves().length===1)k='forced';
-    else{
-      const sac=(isBest||loss<2)&&before<97&&after>=45&&mat(playPv(A.fens[i+1],e1.pv||[],6),c)-mat(A.fens[i],c)<=-2;
-      const second=e0.win2==null?null:pov(e0.win2);
-      if(sac)k='brilliant';
-      else if(isBest&&second!=null&&before-second>=15&&before>=30)k='great';
-      else if(isBest)k='best';
-      else if(loss<2)k='excellent';
-      else if(loss<5)k='good';
-      else{
-        const pr=A.cls[i-1];
-        if((pr==='mist'||pr==='blun'||pr==='miss')&&loss>=10&&after>=30)k='miss';
-        else k=loss<10?'inacc':loss<20?'mist':'blun';
-      }
-    }
+    const c=m.color,{k,loss}=rate(m,A.fens[i],A.ev[i],A.fens[i+1],A.ev[i+1],A.cls[i-1],i<A.book.ply);
     A.cls[i]=k;A.loss[i]=loss;cnt[c][k]=(cnt[c][k]||0)+1;
     const ac=Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*loss)-3.1669));sum[c].push(ac);if(k!=='book'&&k!=='forced')own[c].push(ac);
   });
@@ -404,15 +511,16 @@ $('#gfig').addEventListener('click',e=>{if(!A)return;const r=gsv.getBoundingClie
 /* управление */
 $('#moves').addEventListener('click',e=>{const b=e.target.closest('.mv');if(b)go(+b.dataset.p)});
 $('#bStart').onclick=()=>go(0,false);$('#bEnd').onclick=()=>go(A?A.fens.length-1:0,false);
-const step=d=>{if(MODE&&MODE.type==='var'){clearTimeout(vTimer);vgo(MODE.k+d)}else go(ply+d)};
+const step=d=>{if(MODE&&MODE.type==='var'){clearTimeout(vTimer);vgo(MODE.k+d)}else if(MODE&&MODE.type==='play')pgo(MODE.k+d);else go(ply+d)};
 $('#bPrev').onclick=()=>step(-1);$('#bNext').onclick=()=>step(1);
 {let sx=0,sy=0,st=0;const bd=$('#board');
  bd.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now()},{passive:true});
  bd.addEventListener('touchend',e=>{if(!A||(MODE&&MODE.type==='try'))return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Date.now()-st<600&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)step(dx<0?1:-1)},{passive:true});}
-$('#bFlip').onclick=()=>{board.toggle();if(!MODE)go(ply,false);else if(MODE.type==='var')vgo(MODE.k,false);else tryRender()};
-$('#showBest').onchange=()=>{if(!MODE)go(ply,false)};
+$('#bFree').onclick=()=>{if(!A)return;startPlay(START,true,null)};
+$('#bFlip').onclick=()=>{board.toggle();if(!MODE)go(ply,false);else if(MODE.type==='var')vgo(MODE.k,false);else if(MODE.type==='play')prender();else tryRender()};
+$('#showBest').onchange=()=>{if(!MODE)go(ply,false);else if(MODE.type==='play')prender()};
 $('#depth').onchange=()=>{if(A&&started){clearTimeout(vTimer);MODE=null;board.el.classList.remove('try');A.ev=[];A.cls=[];for(let i=0;i<A.book.ply;i++)A.cls[i]='book';A.done=false;A.acc=null;renderPlayers();renderMoves();analyze()}};
-document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='Escape'&&MODE){go(ply,false);return}if(MODE&&MODE.type==='try')return;if(e.key==='ArrowRight'){step(1);e.preventDefault()}else if(e.key==='ArrowLeft'){step(-1);e.preventDefault()}else if(e.key==='Home')go(0,false);else if(e.key==='End'&&A)go(A.fens.length-1,false)});
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='Escape'&&MODE){go(ply,false);return}if(MODE&&MODE.type==='try')return;if(e.key==='ArrowRight'){step(1);e.preventDefault()}else if(e.key==='ArrowLeft'){step(-1);e.preventDefault()}else if(MODE&&MODE.type==='play'){if(e.key==='Home')pgo(0);else if(e.key==='End')pgo(MODE.moves.length)}else if(e.key==='Home')go(0,false);else if(e.key==='End'&&A)go(A.fens.length-1,false)});
 
 /* список партий */
 function renderList(list){
