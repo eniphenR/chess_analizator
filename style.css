@@ -173,3 +173,7 @@ html{scroll-padding-top:16px}
   .glist{gap:10px}.gm-card{padding:14px 14px 14px 20px}
   .how div{padding:18px}
 }
+#board .sq{cursor:pointer}
+.chip{display:inline-flex;align-items:center;gap:6px}.chip .ico{width:16px;height:16px;font-size:9px}.chip .ico svg{width:10px;height:10px}
+.tgl{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:600;font-size:14px;cursor:pointer}.tgl input{width:20px;height:20px}
+.acts button:disabled{opacity:.4;cursor:default}
