@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Manrope:wght@400;600;800&family=Noto+Sans+Symbols+2&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
@@ -60,6 +60,7 @@
             <button class="ghost" id="bEnd" aria-label="В конец">&raquo;</button>
           </div>
           <div class="opts">
+            <button class="ghost" id="bFree">Своя игра с начала</button>
             <button class="ghost" id="bFlip">Перевернуть</button>
             <label><input type="checkbox" id="showBest" checked style="width:20px;height:20px"> Стрелка движка</label>
             <label>Глубина <select id="depth"><option value="10">10, быстро</option><option value="12" selected>12</option><option value="15">15, точнее</option></select></label>
@@ -91,6 +92,6 @@
 <footer class="band small"><div class="wrap">Разбор — пет-проект. Партии загружаются из публичного API chess.com, анализ — Stockfish (GPL-3.0). Сайт не связан с Chess.com.</div></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
